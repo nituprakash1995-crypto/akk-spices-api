@@ -56,7 +56,13 @@ function buildManualOrder(o) {
   const delivery = round2(Number(o.delivery) || 0);
   if (delivery < 0 || delivery > 100000) throw new Error('Delivery charge is not valid.');
   if (delivery > 0) items.push({ key: 'delivery', product: 'Delivery / transport charges', size: '', price: delivery, qty: 1, lineTotal: delivery });
-  items.push({ key: 'meta', gstin, contact: txt(o.contact, 80), payment });
+  // discount (manual invoices only) applies to the goods, not to delivery; the invoice total is always a whole rupee
+  let discount = round2(Number(o.discount) || 0);
+  if (discount < 0) throw new Error('Discount is not valid.');
+  discount = Math.min(discount, subtotal);
+  const total = Math.round(subtotal - discount + delivery);
+  const paidOn = payment === 'Pending' ? null : txt(o.date, 10) || null;
+  items.push({ key: 'meta', gstin, contact: txt(o.contact, 80), payment, paidOn });
 
   let createdAt = null;
   if (o.date) {
@@ -71,8 +77,8 @@ function buildManualOrder(o) {
     order_ref: 'MAN-' + ist + '-' + crypto.randomBytes(2).toString('hex').toUpperCase(),
     items,
     subtotal,
-    discount: 0,
-    total_amount: round2(subtotal + delivery),
+    discount,
+    total_amount: total,
     customer_name: name,
     customer_phone: txt(o.phone, 20),
     address_line: address,
@@ -115,6 +121,25 @@ module.exports = async (req, res) => {
       const ins = await admin.from('retail_orders').insert(row).select().single();
       if (ins.error) throw ins.error;
       return res.status(200).json({ ok: true, order: ins.data });
+    }
+    if (action === 'update_manual_payment') {
+      const b = req.body || {};
+      const id = String(b.id || '');
+      if (!/^[0-9a-f-]{36}$/i.test(id)) return res.status(400).json({ error: 'bad_id' });
+      if (!['UPI', 'Cash', 'Bank transfer', 'Pending'].includes(b.payment)) return res.status(400).json({ error: 'Invalid payment mode' });
+      const cur = await admin.from('retail_orders').select('id, order_ref, items').eq('id', id).like('order_ref', 'MAN-%').single();
+      if (cur.error || !cur.data) return res.status(404).json({ error: 'Manual order not found' });
+      const pending = b.payment === 'Pending';
+      const paidOn = /^\d{4}-\d{2}-\d{2}$/.test(String(b.paid_on || '')) ? b.paid_on : new Date(Date.now() + 5.5 * 36e5).toISOString().slice(0, 10);
+      let hadMeta = false;
+      const items = (cur.data.items || []).map((i) => {
+        if (i && i.key === 'meta') { hadMeta = true; return { ...i, payment: b.payment, paidOn: pending ? null : paidOn }; }
+        return i;
+      });
+      if (!hadMeta) items.push({ key: 'meta', gstin: '', contact: '', payment: b.payment, paidOn: pending ? null : paidOn });
+      const up = await admin.from('retail_orders').update({ items, status: pending ? 'placed' : 'confirmed' }).eq('id', id).like('order_ref', 'MAN-%');
+      if (up.error) throw up.error;
+      return res.status(200).json({ ok: true });
     }
     if (action === 'delete_manual') {
       const id = String((req.body || {}).id || '');
