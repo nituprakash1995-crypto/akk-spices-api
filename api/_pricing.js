@@ -114,6 +114,33 @@ const HANGER_CHARGE = 25;       // optional hanger when fewer than HANGER_FREE_B
 const HANGER_FREE_BUNDLES = 5;  // 5 or more ladi bundles: hanger is free
 const PARTNER_DELIVERY_LABEL = 'Delivery charges (Bihar)';
 
+// Hotel / Restaurant bulk: per KG, minimum 5 kg per line, Branded / Unbranded. Keep in sync with HOTEL_PRICE in partner/partner-config.js.
+const HOTEL_MIN_KG = 5;
+const HOTEL_PRICE = {
+  Branded:    { 'Turmeric Powder': 410, 'Red Chilli Powder': 460, 'Dhaniya Powder': 375 },
+  Unbranded: { 'Turmeric Powder': 310, 'Red Chilli Powder': 330, 'Dhaniya Powder': 275 },
+};
+const HOTEL_RE = /^(Turmeric Powder|Red Chilli Powder|Dhaniya Powder) \((Branded|Unbranded) bulk\)$/;
+function computeHotelOrder(lines) {
+  if (!Array.isArray(lines) || lines.length === 0) throw new Error('empty_cart');
+  const items = [], seen = new Set();
+  let total = 0;
+  for (const l of lines) {
+    const m = HOTEL_RE.exec(String(l && l.product));
+    if (!m || (l && l.size) !== '1000g') throw new Error('unknown_product');
+    const price = HOTEL_PRICE[m[2]][m[1]];
+    const q = Number(l.qty);
+    if (!Number.isInteger(q) || q <= 0 || q > MAX_QTY_PER_LINE) throw new Error('invalid_qty');
+    if (q < HOTEL_MIN_KG) throw new Error('min_qty');
+    if (seen.has(l.product)) throw new Error('invalid_qty');
+    seen.add(l.product);
+    const lineTotal = round2(q * price);
+    items.push({ product: l.product, size: '1000g', qty: q, price, lineTotal });
+    total += lineTotal;
+  }
+  return { items, total: round2(total) };
+}
+
 function partnerTierPrice(product, size, tier) {
   const table = tier === 'retailer' ? RETAILER_PRICE : DISTRIBUTOR_PRICE;
   return table[product] && table[product][size];
@@ -121,6 +148,7 @@ function partnerTierPrice(product, size, tier) {
 
 // lines: [{ product, size, qty }]  (qty = bundles). Returns { items (stored in packs), total }.
 function computePartnerOrder(lines, tier, partnerPin, wantsHanger) {
+  if (tier === 'hotel') return computeHotelOrder(lines);
   if (!Array.isArray(lines) || lines.length === 0) throw new Error('empty_cart');
   const items = [];
   const seen = new Set();
@@ -232,5 +260,5 @@ function computeKitOrder(kitName, partnerPin) {
 
 module.exports = {
   RETAIL_PRODUCTS, deliveryChargeForGrams, computeRetailOrder,
-  DISTRIBUTOR_PRICE, KIT_ITEMS, KIT_DELIVERY, isLocalDelivery, isRetailerAreaOpen, tierPrice, computeKitOrder, computePartnerOrder, RETAILER_PRICE,
+  DISTRIBUTOR_PRICE, KIT_ITEMS, KIT_DELIVERY, isLocalDelivery, isRetailerAreaOpen, tierPrice, computeKitOrder, computePartnerOrder, RETAILER_PRICE, HOTEL_PRICE,
 };

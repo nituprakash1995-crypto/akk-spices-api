@@ -185,7 +185,7 @@ module.exports = async (req, res) => {
     return res.status(400).json({ error: 'invalid_type' });
   } catch (err) {
     console.error('create-order error:', err);
-    const known = ['empty_cart', 'unknown_product', 'invalid_qty', 'invalid_kit', 'area_not_served'];
+    const known = ['empty_cart', 'unknown_product', 'invalid_qty', 'invalid_kit', 'area_not_served', 'min_qty'];
     if (known.includes(err.message)) return res.status(400).json({ error: err.message });
     return res.status(500).json({ error: 'Failed to create order' });
   }
