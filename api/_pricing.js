@@ -47,6 +47,13 @@ function isRetailerAreaOpen(partner) {
   return RETAILER_OPEN_DISTRICTS.includes(d) || isLocalDelivery(partner && partner.pincode);
 }
 
+// Hotels / Restaurants: same idea. Keep in sync with HOTEL_OPEN_AREAS in partner/partner-config.js.
+const HOTEL_OPEN_DISTRICTS = ['samastipur'];
+function isHotelAreaOpen(partner) {
+  const d = String((partner && partner.district) || '').trim().toLowerCase();
+  return HOTEL_OPEN_DISTRICTS.includes(d) || isLocalDelivery(partner && partner.pincode);
+}
+
 function isLocalDelivery(pin) {
   return LOCAL_FREE_PINS.includes(String(pin || '').trim());
 }
@@ -121,21 +128,25 @@ const HOTEL_PRICE = {
   Unbranded: { 'Turmeric Powder': 335, 'Red Chilli Powder': 360, 'Dhaniya Powder': 290 },
 };
 const HOTEL_RE = /^(Turmeric Powder|Red Chilli Powder|Dhaniya Powder) \((Branded|Unbranded) bulk\)$/;
+const HOTEL_PACK_KG = 5;   // hotels buy in 5 kg packs: qty 1 = 5 kg, 2 = 10 kg (size "5000g", price = 5 x rate per kg)
 function computeHotelOrder(lines) {
   if (!Array.isArray(lines) || lines.length === 0) throw new Error('empty_cart');
   const items = [], seen = new Set();
   let total = 0;
   for (const l of lines) {
     const m = HOTEL_RE.exec(String(l && l.product));
-    if (!m || (l && l.size) !== '1000g') throw new Error('unknown_product');
-    const price = HOTEL_PRICE[m[2]][m[1]];
+    const size = l && l.size;
+    if (!m || (size !== '5000g' && size !== '1000g')) throw new Error('unknown_product');
+    const perKg = HOTEL_PRICE[m[2]][m[1]];
+    const pack = size === '5000g';                       // "1000g" = older per-kg format, still accepted (minimum 5 kg)
+    const price = pack ? perKg * HOTEL_PACK_KG : perKg;
     const q = Number(l.qty);
     if (!Number.isInteger(q) || q <= 0 || q > MAX_QTY_PER_LINE) throw new Error('invalid_qty');
-    if (q < HOTEL_MIN_KG) throw new Error('min_qty');
-    if (seen.has(l.product)) throw new Error('invalid_qty');
-    seen.add(l.product);
+    if (!pack && q < HOTEL_MIN_KG) throw new Error('min_qty');
+    if (seen.has(l.product + size)) throw new Error('invalid_qty');
+    seen.add(l.product + size);
     const lineTotal = round2(q * price);
-    items.push({ product: l.product, size: '1000g', qty: q, price, lineTotal });
+    items.push({ product: l.product, size, qty: q, price, lineTotal });
     total += lineTotal;
   }
   return { items, total: round2(total) };
@@ -260,5 +271,5 @@ function computeKitOrder(kitName, partnerPin) {
 
 module.exports = {
   RETAIL_PRODUCTS, deliveryChargeForGrams, computeRetailOrder,
-  DISTRIBUTOR_PRICE, KIT_ITEMS, KIT_DELIVERY, isLocalDelivery, isRetailerAreaOpen, tierPrice, computeKitOrder, computePartnerOrder, RETAILER_PRICE, HOTEL_PRICE,
+  DISTRIBUTOR_PRICE, KIT_ITEMS, KIT_DELIVERY, isLocalDelivery, isRetailerAreaOpen, isHotelAreaOpen, tierPrice, computeKitOrder, computePartnerOrder, RETAILER_PRICE, HOTEL_PRICE,
 };
