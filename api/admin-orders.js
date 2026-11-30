@@ -61,7 +61,7 @@ function buildManualOrder(o) {
   if (discount < 0) throw new Error('Discount is not valid.');
   discount = Math.min(discount, subtotal);
   const total = Math.round(subtotal - discount + delivery);
-  const paidOn = payment === 'Pending' ? null : txt(o.date, 10) || null;
+  const paidOn = payment === 'Pending' ? null : (/^\d{4}-\d{2}-\d{2}$/.test(String(o.paidOn || '')) ? o.paidOn : (txt(o.date, 10) || null));
   items.push({ key: 'meta', gstin, contact: txt(o.contact, 80), payment, paidOn });
 
   let createdAt = null;
@@ -122,6 +122,21 @@ module.exports = async (req, res) => {
       if (ins.error) throw ins.error;
       return res.status(200).json({ ok: true, order: ins.data });
     }
+    if (action === 'update_manual') {
+      // Correct a mistake on a manual invoice: everything is recalculated, the invoice NUMBER never changes.
+      const id = String((req.body || {}).id || '');
+      if (!/^[0-9a-f-]{36}$/i.test(id)) return res.status(400).json({ error: 'bad_id' });
+      const cur = await admin.from('retail_orders').select('id, order_ref, status').eq('id', id).like('order_ref', 'MAN-%').single();
+      if (cur.error || !cur.data) return res.status(404).json({ error: 'Manual order not found' });
+      let row;
+      try { row = buildManualOrder(req.body.order); } catch (e) { return res.status(400).json({ error: e.message }); }
+      const { id: _id, order_ref: _ref, ...upd } = row;
+      const paidNow = row.status === 'confirmed';
+      upd.status = paidNow ? (['confirmed', 'shipped', 'delivered'].includes(cur.data.status) ? cur.data.status : 'confirmed') : 'placed';
+      const up = await admin.from('retail_orders').update(upd).eq('id', id).like('order_ref', 'MAN-%').select().single();
+      if (up.error) throw up.error;
+      return res.status(200).json({ ok: true, order: up.data });
+    }
     if (action === 'update_manual_payment') {
       const b = req.body || {};
       const id = String(b.id || '');
@@ -163,7 +178,7 @@ module.exports = async (req, res) => {
     if (!po.error && po.data && po.data.length) {
       const ids = [...new Set(po.data.map((o) => o.partner_id).filter(Boolean))];
       const pr = await admin.from('partners')
-        .select('id, business_name, contact_name, phone, partner_type, district, address_line, city, state, pincode, delivery_address')
+        .select('id, business_name, contact_name, phone, partner_type, district, address_line, city, state, pincode, delivery_address, gst_number')
         .in('id', ids);
       const byId = {};
       (pr.data || []).forEach((p) => { byId[p.id] = p; });
