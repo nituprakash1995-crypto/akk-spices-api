@@ -16,7 +16,7 @@
 
 'use strict';
 const crypto = require('crypto');
-const { computeRetailOrder, computeKitOrder, computePartnerOrder, isRetailerAreaOpen } = require('./_pricing');
+const { computeRetailOrder, computeKitOrder, computePartnerOrder, isRetailerAreaOpen, isHotelAreaOpen } = require('./_pricing');
 const { getSupabaseAdmin } = require('./_supabase-admin');
 
 // ---------- Anti-spam / abuse protection ----------
@@ -166,6 +166,7 @@ module.exports = async (req, res) => {
       if (partnerErr || !partner) return res.status(400).json({ error: 'partner_not_found' });
       if (partner.status !== 'approved') return res.status(403).json({ error: 'partner_not_approved' });
       if (partner.partner_type === 'retailer' && !isRetailerAreaOpen(partner)) return res.status(403).json({ error: 'area_not_served' });
+      if (partner.partner_type === 'hotel' && !isHotelAreaOpen(partner)) return res.status(403).json({ error: 'area_not_served' });
 
       const computed = computePartnerOrder(lines, partner.partner_type, partner.pincode, !!hanger);
 
