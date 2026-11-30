@@ -118,7 +118,7 @@ const PARTNER_DELIVERY_LABEL = 'Delivery charges (Bihar)';
 const HOTEL_MIN_KG = 5;
 const HOTEL_PRICE = {
   Branded:    { 'Turmeric Powder': 410, 'Red Chilli Powder': 460, 'Dhaniya Powder': 375 },
-  Unbranded: { 'Turmeric Powder': 310, 'Red Chilli Powder': 330, 'Dhaniya Powder': 275 },
+  Unbranded: { 'Turmeric Powder': 335, 'Red Chilli Powder': 360, 'Dhaniya Powder': 290 },
 };
 const HOTEL_RE = /^(Turmeric Powder|Red Chilli Powder|Dhaniya Powder) \((Branded|Unbranded) bulk\)$/;
 function computeHotelOrder(lines) {
