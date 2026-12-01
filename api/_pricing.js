@@ -14,14 +14,14 @@
 // ---------- Retail (Shop / Cart / Checkout) ----------
 const RETAIL_PRODUCTS = {
   turmeric_100g: { name: 'Turmeric Powder',   price: 48,  weight: '100g' },
-  turmeric_200g: { name: 'Turmeric Powder',   price: 95,  weight: '200g' },
+  turmeric_200g: { name: 'Turmeric Powder',   price: 96,  weight: '200g' },
   turmeric_500g: { name: 'Turmeric Powder',   price: 235, weight: '500g' },
-  chilli_100g:   { name: 'Red Chilli Powder', price: 68,  weight: '100g' },
-  chilli_200g:   { name: 'Red Chilli Powder', price: 135, weight: '200g' },
-  chilli_500g:   { name: 'Red Chilli Powder', price: 278, weight: '500g' },
-  dhaniya_100g:  { name: 'Dhaniya Powder',    price: 46,  weight: '100g' },
-  dhaniya_200g:  { name: 'Dhaniya Powder',    price: 90,  weight: '200g' },
-  dhaniya_500g:  { name: 'Dhaniya Powder',    price: 215, weight: '500g' },
+  chilli_100g:   { name: 'Red Chilli Powder', price: 60,  weight: '100g' },
+  chilli_200g:   { name: 'Red Chilli Powder', price: 132, weight: '200g' },
+  chilli_500g:   { name: 'Red Chilli Powder', price: 310, weight: '500g' },
+  dhaniya_100g:  { name: 'Dhaniya Powder',    price: 42,  weight: '100g' },
+  dhaniya_200g:  { name: 'Dhaniya Powder',    price: 88,  weight: '200g' },
+  dhaniya_500g:  { name: 'Dhaniya Powder',    price: 210, weight: '500g' },
 };
 
 const MAX_QTY_PER_LINE = 500; // sanity cap, not a real business limit
@@ -95,10 +95,10 @@ function computeRetailOrder(items, location) {
 // ---------- Distributor kits (Partner Dashboard) ----------
 // Mirrors partner/partner-config.js DISTRIBUTOR_PRICE + KITS exactly.
 const DISTRIBUTOR_PRICE = {
-  'Turmeric Powder':   { '50g': 15.40, '100g': 33.60, '200g': 61.75, '500g': 152.75 },
-  'Red Chilli Powder': { '50g': 17.50, '100g': 47.60, '200g': 87.75, '500g': 180.70 },
-  'Dhaniya Powder':    { '50g': 15.40, '100g': 32.20, '200g': 58.50, '500g': 139.75 },
-  'Ladi Pouch Pack':   { '3 ladi (450g)': 210.00 },   // 3 ladi x 10 pouch x 15g, Rs7 per pouch
+  'Turmeric Powder': { '50g': 16.80, '100g': 33.60, '200g': 67.20, '500g': 164.50 },
+  'Red Chilli Powder': { '50g': 23.10, '100g': 42.00, '200g': 92.40, '500g': 217.00 },
+  'Dhaniya Powder': { '50g': 15.40, '100g': 29.40, '200g': 61.60, '500g': 147.00 },
+  'Ladi Pouch Pack': { '3 ladi (450g)': 210.00 }
 };
 
 
@@ -108,10 +108,10 @@ const DISTRIBUTOR_PRICE = {
 // Prices per pack come from the tier's table; everything is recalculated here so the UPI amount is trusted.
 // ---------------------------------------------------------------------------------------------
 const RETAILER_PRICE = {
-  'Turmeric Powder':   { '50g': 17.60, '100g': 38.40, '200g': 76.00, '500g': 188.00 },
-  'Red Chilli Powder': { '50g': 20.00, '100g': 54.40, '200g': 108.00, '500g': 222.40 },
-  'Dhaniya Powder':    { '50g': 17.60, '100g': 36.80, '200g': 72.00, '500g': 172.00 },
-  'Ladi Pouch Pack':   { '3 ladi (450g)': 240.00 },
+  'Turmeric Powder': { '50g': 19.20, '100g': 38.40, '200g': 76.80, '500g': 188.00 },
+  'Red Chilli Powder': { '50g': 26.40, '100g': 48.00, '200g': 105.60, '500g': 248.00 },
+  'Dhaniya Powder': { '50g': 17.60, '100g': 33.60, '200g': 70.40, '500g': 168.00 },
+  'Ladi Pouch Pack': { '3 ladi (450g)': 240.00 }
 };
 const BUNDLE_PACKS = { '50g': 40, '100g': 20, '200g': 10, '500g': 4 };
 const LADI_PRODUCT = 'Ladi Pouch Pack';
@@ -201,10 +201,10 @@ const KIT_ITEMS = {
     { product: 'Turmeric Powder', size: '50g', qty: 160 },
     { product: 'Turmeric Powder', size: '100g', qty: 20 },
     { product: 'Turmeric Powder', size: '200g', qty: 10 },
-    { product: 'Turmeric Powder', size: '500g', qty: 12 },
+    { product: 'Turmeric Powder', size: '500g', qty: 10 },
     { product: 'Red Chilli Powder', size: '50g', qty: 40 },
     { product: 'Red Chilli Powder', size: '100g', qty: 40 },
-    { product: 'Red Chilli Powder', size: '200g', qty: 10 },
+    { product: 'Red Chilli Powder', size: '200g', qty: 12 },
     { product: 'Red Chilli Powder', size: '500g', qty: 20 },
     { product: 'Dhaniya Powder', size: '50g', qty: 120 },
     { product: 'Dhaniya Powder', size: '100g', qty: 60 },
@@ -216,10 +216,10 @@ const KIT_ITEMS = {
     { product: 'Turmeric Powder', size: '50g', qty: 320 },
     { product: 'Turmeric Powder', size: '100g', qty: 40 },
     { product: 'Turmeric Powder', size: '200g', qty: 20 },
-    { product: 'Turmeric Powder', size: '500g', qty: 24 },
+    { product: 'Turmeric Powder', size: '500g', qty: 20 },
     { product: 'Red Chilli Powder', size: '50g', qty: 80 },
     { product: 'Red Chilli Powder', size: '100g', qty: 80 },
-    { product: 'Red Chilli Powder', size: '200g', qty: 20 },
+    { product: 'Red Chilli Powder', size: '200g', qty: 24 },
     { product: 'Red Chilli Powder', size: '500g', qty: 40 },
     { product: 'Dhaniya Powder', size: '50g', qty: 240 },
     { product: 'Dhaniya Powder', size: '100g', qty: 120 },
@@ -231,22 +231,22 @@ const KIT_ITEMS = {
     { product: 'Turmeric Powder', size: '50g', qty: 640 },
     { product: 'Turmeric Powder', size: '100g', qty: 80 },
     { product: 'Turmeric Powder', size: '200g', qty: 40 },
-    { product: 'Turmeric Powder', size: '500g', qty: 48 },
-    { product: 'Red Chilli Powder', size: '50g', qty: 160 },
-    { product: 'Red Chilli Powder', size: '100g', qty: 160 },
-    { product: 'Red Chilli Powder', size: '200g', qty: 40 },
+    { product: 'Turmeric Powder', size: '500g', qty: 40 },
+    { product: 'Red Chilli Powder', size: '50g', qty: 161 },
+    { product: 'Red Chilli Powder', size: '100g', qty: 158 },
+    { product: 'Red Chilli Powder', size: '200g', qty: 48 },
     { product: 'Red Chilli Powder', size: '500g', qty: 80 },
     { product: 'Dhaniya Powder', size: '50g', qty: 480 },
     { product: 'Dhaniya Powder', size: '100g', qty: 240 },
-    { product: 'Dhaniya Powder', size: '200g', qty: 80 },
+    { product: 'Dhaniya Powder', size: '200g', qty: 81 },
     { product: 'Dhaniya Powder', size: '500g', qty: 32 },
     { product: 'Ladi Pouch Pack', size: '3 ladi (450g)', qty: 100 },
   ],
 };
 
-// Bihar delivery, included in each kit price (kit price = goods + delivery).
+// Kits carry NO delivery charge (transport depends on how the distributor wants the goods). Payable = goods, rounded to a whole rupee.
 const KIT_DELIVERY_LABEL = 'Delivery charges (Bihar)';
-const KIT_DELIVERY = { 'Starter Kit': 1000, 'Growth Kit': 2000, 'Business Kit': 4000 };
+const KIT_DELIVERY = { 'Starter Kit': 0, 'Growth Kit': 0, 'Business Kit': 0 };   // no delivery in the kit: the distributor chooses train / bus / courier and pays extra
 
 function tierPrice(product, size) {
   const row = DISTRIBUTOR_PRICE[product];
@@ -263,9 +263,9 @@ function computeKitOrder(kitName, partnerPin) {
     total += lineTotal;
     return { product: it.product, size: it.size, qty: it.qty, price, lineTotal };
   });
-  const delivery = KIT_DELIVERY[kitName] || 0; // kit price is the same everywhere (Rs 25,000 / 50,000 / 1,00,000)
+  const delivery = KIT_DELIVERY[kitName] || 0; // delivery is the same everywhere and is charged extra
   if (delivery > 0) items.push({ product: KIT_DELIVERY_LABEL, size: '', qty: 1, price: delivery, lineTotal: delivery });
-  total = round2(total + delivery);
+  total = Math.round(total + delivery);   // whole rupee: exactly Rs 25,000 / 50,000 / 1,00,000 (a few paise of round-off)
   return { items, total };
 }
 
