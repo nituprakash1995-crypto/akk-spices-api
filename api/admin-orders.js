@@ -25,6 +25,38 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const round2 = (n) => Math.round(n * 100) / 100;
 const txt = (v, max) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, max);
 
+const PAY_MODES = ['UPI', 'Cash', 'Bank transfer'];
+const todayIST = () => new Date(Date.now() + 5.5 * 36e5).toISOString().slice(0, 10);
+const isDay = (d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d || ''));
+
+// The payments received on a manual invoice are kept in its "meta" item: payments = [{ date, amount, mode }].
+// Older manual orders only have one payment label + date, which means "paid in full on that day".
+function readPayments(items, total, createdAt) {
+  const meta = (items || []).find((i) => i && i.key === 'meta') || {};
+  if (Array.isArray(meta.payments)) {
+    return meta.payments
+      .map((p) => ({ date: String(p.date || ''), amount: round2(Number(p.amount) || 0), mode: String(p.mode || '') }))
+      .filter((p) => p.amount > 0);
+  }
+  if (PAY_MODES.includes(meta.payment)) return [{ date: meta.paidOn || String(createdAt || '').slice(0, 10), amount: round2(total), mode: meta.payment }];
+  return [];
+}
+// write the payments back into the meta item; fully paid -> status "confirmed", otherwise "placed" (payment pending)
+function applyPayments(items, payments, total, curStatus) {
+  const paid = round2(payments.reduce((t, p) => t + p.amount, 0));
+  const due = Math.max(0, round2(total - paid));
+  const full = payments.length > 0 && due < 0.005;
+  const modes = [...new Set(payments.map((p) => p.mode))];
+  const label = full ? (modes.length === 1 ? modes[0] : 'Mixed') : (payments.length ? 'Part paid' : 'Pending');
+  const last = payments.length ? payments.map((p) => p.date).sort().slice(-1)[0] : null;
+  const meta = { payments, payment: label, paidOn: full ? last : null };
+  let found = false;
+  const out = (items || []).map((i) => (i && i.key === 'meta' ? (found = true, { ...i, ...meta }) : i));
+  if (!found) out.push({ key: 'meta', gstin: '', contact: '', ...meta });
+  const status = full ? (['confirmed', 'shipped', 'delivered'].includes(curStatus) ? curStatus : 'confirmed') : 'placed';
+  return { items: out, status, paid, due };
+}
+
 // Manual order (a retailer who ordered by phone/WhatsApp, not on the website) -> saved in retail_orders with an
 // order_ref starting "MAN-", so you can print its Tax Invoice from the admin page. All amounts are recalculated here.
 function buildManualOrder(o) {
@@ -61,8 +93,17 @@ function buildManualOrder(o) {
   if (discount < 0) throw new Error('Discount is not valid.');
   discount = Math.min(discount, subtotal);
   const total = Math.round(subtotal - discount + delivery);
-  const paidOn = payment === 'Pending' ? null : (/^\d{4}-\d{2}-\d{2}$/.test(String(o.paidOn || '')) ? o.paidOn : (txt(o.date, 10) || null));
-  items.push({ key: 'meta', gstin, contact: txt(o.contact, 80), payment, paidOn });
+  // payment received when the invoice is made (optional): empty amount = paid in full, on the invoice date
+  const payDate = isDay(o.paidOn) ? o.paidOn : (isDay(o.date) ? o.date : todayIST());
+  const payments = [];
+  if (payment !== 'Pending') {
+    const hasAmt = !(o.paidAmount === undefined || o.paidAmount === null || String(o.paidAmount).trim() === '');
+    const amt = hasAmt ? round2(Number(o.paidAmount)) : total;
+    if (!(amt > 0) || amt > total + 0.004) throw new Error('Amount received must be more than 0 and not more than the invoice total (Rs ' + total + ').');
+    payments.push({ date: payDate, amount: amt, mode: payment });
+  }
+  items.push({ key: 'meta', gstin, contact: txt(o.contact, 80) });
+  const ap = applyPayments(items, payments, total, 'placed');
 
   let createdAt = null;
   if (o.date) {
@@ -75,7 +116,7 @@ function buildManualOrder(o) {
   const row = {
     id,
     order_ref: 'MAN-' + ist + '-' + crypto.randomBytes(2).toString('hex').toUpperCase(),
-    items,
+    items: ap.items,
     subtotal,
     discount,
     total_amount: total,
@@ -85,7 +126,7 @@ function buildManualOrder(o) {
     city,
     state,
     pincode: pin,
-    status: payment === 'Pending' ? 'placed' : 'confirmed',
+    status: ap.status,
   };
   if (createdAt) row.created_at = createdAt;
   return row;
@@ -123,36 +164,68 @@ module.exports = async (req, res) => {
       return res.status(200).json({ ok: true, order: ins.data });
     }
     if (action === 'update_manual') {
-      // Correct a mistake on a manual invoice: everything is recalculated, the invoice NUMBER never changes.
+      // Correct a mistake on a manual invoice: everything is recalculated, the invoice NUMBER never changes,
+      // and the payments already received are kept.
       const id = String((req.body || {}).id || '');
       if (!/^[0-9a-f-]{36}$/i.test(id)) return res.status(400).json({ error: 'bad_id' });
-      const cur = await admin.from('retail_orders').select('id, order_ref, status').eq('id', id).like('order_ref', 'MAN-%').single();
+      const cur = await admin.from('retail_orders').select('id, order_ref, status, items, total_amount, created_at').eq('id', id).like('order_ref', 'MAN-%').single();
       if (cur.error || !cur.data) return res.status(404).json({ error: 'Manual order not found' });
       let row;
       try { row = buildManualOrder(req.body.order); } catch (e) { return res.status(400).json({ error: e.message }); }
       const { id: _id, order_ref: _ref, ...upd } = row;
-      const paidNow = row.status === 'confirmed';
-      upd.status = paidNow ? (['confirmed', 'shipped', 'delivered'].includes(cur.data.status) ? cur.data.status : 'confirmed') : 'placed';
+      const pays = readPayments(cur.data.items, Number(cur.data.total_amount), cur.data.created_at);
+      const got = round2(pays.reduce((t, p) => t + p.amount, 0));
+      if (got > row.total_amount + 0.004) return res.status(400).json({ error: 'Payments already received (Rs ' + got + ') are more than the new invoice total (Rs ' + row.total_amount + '). Remove a payment first.' });
+      const ap = applyPayments(row.items, pays, row.total_amount, cur.data.status);
+      upd.items = ap.items; upd.status = ap.status;
       const up = await admin.from('retail_orders').update(upd).eq('id', id).like('order_ref', 'MAN-%').select().single();
       if (up.error) throw up.error;
       return res.status(200).json({ ok: true, order: up.data });
     }
-    if (action === 'update_manual_payment') {
+    if (action === 'add_manual_payment' || action === 'remove_manual_payment') {
       const b = req.body || {};
       const id = String(b.id || '');
       if (!/^[0-9a-f-]{36}$/i.test(id)) return res.status(400).json({ error: 'bad_id' });
-      if (!['UPI', 'Cash', 'Bank transfer', 'Pending'].includes(b.payment)) return res.status(400).json({ error: 'Invalid payment mode' });
-      const cur = await admin.from('retail_orders').select('id, order_ref, items').eq('id', id).like('order_ref', 'MAN-%').single();
+      const cur = await admin.from('retail_orders').select('id, order_ref, status, items, total_amount, created_at').eq('id', id).like('order_ref', 'MAN-%').single();
       if (cur.error || !cur.data) return res.status(404).json({ error: 'Manual order not found' });
-      const pending = b.payment === 'Pending';
-      const paidOn = /^\d{4}-\d{2}-\d{2}$/.test(String(b.paid_on || '')) ? b.paid_on : new Date(Date.now() + 5.5 * 36e5).toISOString().slice(0, 10);
-      let hadMeta = false;
-      const items = (cur.data.items || []).map((i) => {
-        if (i && i.key === 'meta') { hadMeta = true; return { ...i, payment: b.payment, paidOn: pending ? null : paidOn }; }
-        return i;
-      });
-      if (!hadMeta) items.push({ key: 'meta', gstin: '', contact: '', payment: b.payment, paidOn: pending ? null : paidOn });
-      const up = await admin.from('retail_orders').update({ items, status: pending ? 'placed' : 'confirmed' }).eq('id', id).like('order_ref', 'MAN-%');
+      const total = Number(cur.data.total_amount) || 0;
+      const pays = readPayments(cur.data.items, total, cur.data.created_at);
+      if (action === 'add_manual_payment') {
+        const amount = round2(Number(b.amount));
+        const due = round2(total - pays.reduce((t, p) => t + p.amount, 0));
+        if (!PAY_MODES.includes(b.mode)) return res.status(400).json({ error: 'Choose how the payment was made.' });
+        if (!(amount > 0)) return res.status(400).json({ error: 'Enter the amount received.' });
+        if (amount > due + 0.004) return res.status(400).json({ error: 'Only Rs ' + due + ' is still due on this invoice.' });
+        const date = isDay(b.date) ? b.date : todayIST();
+        if (date > todayIST()) return res.status(400).json({ error: 'Payment date cannot be in the future.' });
+        pays.push({ date, amount, mode: b.mode });
+      } else {
+        const k = Number(b.index);
+        if (!Number.isInteger(k) || k < 0 || k >= pays.length) return res.status(400).json({ error: 'Payment not found.' });
+        pays.splice(k, 1);
+      }
+      const ap = applyPayments(cur.data.items, pays, total, cur.data.status);
+      const up = await admin.from('retail_orders').update({ items: ap.items, status: ap.status }).eq('id', id).like('order_ref', 'MAN-%');
+      if (up.error) throw up.error;
+      return res.status(200).json({ ok: true, received: ap.paid, due: ap.due, status: ap.status });
+    }
+    if (action === 'update_manual_payment') {
+      // kept for older admin pages: "Mark paid" = receive the whole balance, "Pending" = forget all payments
+      const b = req.body || {};
+      const id = String(b.id || '');
+      if (!/^[0-9a-f-]{36}$/i.test(id)) return res.status(400).json({ error: 'bad_id' });
+      if (![...PAY_MODES, 'Pending'].includes(b.payment)) return res.status(400).json({ error: 'Invalid payment mode' });
+      const cur = await admin.from('retail_orders').select('id, order_ref, status, items, total_amount, created_at').eq('id', id).like('order_ref', 'MAN-%').single();
+      if (cur.error || !cur.data) return res.status(404).json({ error: 'Manual order not found' });
+      const total = Number(cur.data.total_amount) || 0;
+      let pays = readPayments(cur.data.items, total, cur.data.created_at);
+      if (b.payment === 'Pending') pays = [];
+      else {
+        const due = round2(total - pays.reduce((t, p) => t + p.amount, 0));
+        if (due > 0.004) pays.push({ date: isDay(b.paid_on) ? b.paid_on : todayIST(), amount: due, mode: b.payment });
+      }
+      const ap = applyPayments(cur.data.items, pays, total, cur.data.status);
+      const up = await admin.from('retail_orders').update({ items: ap.items, status: ap.status }).eq('id', id).like('order_ref', 'MAN-%');
       if (up.error) throw up.error;
       return res.status(200).json({ ok: true });
     }
