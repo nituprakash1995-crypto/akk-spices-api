@@ -98,7 +98,7 @@ const DISTRIBUTOR_PRICE = {
   'Turmeric Powder': { '50g': 16.80, '100g': 33.60, '200g': 67.20, '500g': 164.50 },
   'Red Chilli Powder': { '50g': 23.10, '100g': 42.00, '200g': 92.40, '500g': 217.00 },
   'Dhaniya Powder': { '50g': 15.40, '100g': 29.40, '200g': 61.60, '500g': 147.00 },
-  'Ladi Pouch Pack': { '3 ladi (450g)': 210.00 }
+  'Ladi Pouch Pack': { '3 ladi': 210.00 }
 };
 
 
@@ -111,11 +111,11 @@ const RETAILER_PRICE = {
   'Turmeric Powder': { '50g': 19.20, '100g': 38.40, '200g': 76.80, '500g': 188.00 },
   'Red Chilli Powder': { '50g': 26.40, '100g': 48.00, '200g': 105.60, '500g': 248.00 },
   'Dhaniya Powder': { '50g': 17.60, '100g': 33.60, '200g': 70.40, '500g': 168.00 },
-  'Ladi Pouch Pack': { '3 ladi (450g)': 240.00 }
+  'Ladi Pouch Pack': { '3 ladi': 240.00 }
 };
 const BUNDLE_PACKS = { '50g': 40, '100g': 20, '200g': 10, '500g': 4 };
 const LADI_PRODUCT = 'Ladi Pouch Pack';
-const LADI_SIZE = '3 ladi (450g)';
+const LADI_SIZE = '3 ladi';
 const LADI_GRAMS = 450;
 const HANGER_CHARGE = 25;       // optional hanger when fewer than HANGER_FREE_BUNDLES ladi bundles are ordered
 const HANGER_FREE_BUNDLES = 5;  // 5 or more ladi bundles: hanger is free
@@ -165,7 +165,9 @@ function computePartnerOrder(lines, tier, partnerPin, wantsHanger) {
   const seen = new Set();
   let goods = 0, grams = 0, packsTotal = 0, ladiBundles = 0;
   for (const l of lines) {
-    const product = l && l.product, size = l && l.size;
+    const product = l && l.product;
+    let size = l && l.size;
+    if (size === '3 ladi (450g)') size = '3 ladi';   // older pages still send the long label
     const price = partnerTierPrice(product, size, tier);
     if (price === undefined) throw new Error('unknown_product');
     const q = Number(l.qty);
@@ -210,7 +212,7 @@ const KIT_ITEMS = {
     { product: 'Dhaniya Powder', size: '100g', qty: 60 },
     { product: 'Dhaniya Powder', size: '200g', qty: 20 },
     { product: 'Dhaniya Powder', size: '500g', qty: 8 },
-    { product: 'Ladi Pouch Pack', size: '3 ladi (450g)', qty: 25 },
+    { product: 'Ladi Pouch Pack', size: '3 ladi', qty: 25 },
   ],
   'Growth Kit': [
     { product: 'Turmeric Powder', size: '50g', qty: 320 },
@@ -225,7 +227,7 @@ const KIT_ITEMS = {
     { product: 'Dhaniya Powder', size: '100g', qty: 120 },
     { product: 'Dhaniya Powder', size: '200g', qty: 40 },
     { product: 'Dhaniya Powder', size: '500g', qty: 16 },
-    { product: 'Ladi Pouch Pack', size: '3 ladi (450g)', qty: 50 },
+    { product: 'Ladi Pouch Pack', size: '3 ladi', qty: 50 },
   ],
   'Business Kit': [
     { product: 'Turmeric Powder', size: '50g', qty: 640 },
@@ -240,7 +242,7 @@ const KIT_ITEMS = {
     { product: 'Dhaniya Powder', size: '100g', qty: 240 },
     { product: 'Dhaniya Powder', size: '200g', qty: 81 },
     { product: 'Dhaniya Powder', size: '500g', qty: 32 },
-    { product: 'Ladi Pouch Pack', size: '3 ladi (450g)', qty: 100 },
+    { product: 'Ladi Pouch Pack', size: '3 ladi', qty: 100 },
   ],
 };
 
