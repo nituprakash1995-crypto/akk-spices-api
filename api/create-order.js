@@ -16,7 +16,7 @@
 
 'use strict';
 const crypto = require('crypto');
-const { computeRetailOrder, computeKitOrder, computePartnerOrder, isRetailerAreaOpen, isHotelAreaOpen } = require('./_pricing');
+const { computeRetailOrder, computeKitOrder, computePartnerOrder, isRetailerAreaOpen, isHotelAreaOpen, refreshPrices } = require('./_pricing');
 const { getSupabaseAdmin } = require('./_supabase-admin');
 
 // ---------- Anti-spam / abuse protection ----------
@@ -79,6 +79,7 @@ module.exports = async (req, res) => {
 
   const admin = getSupabaseAdmin();
   if (!admin) return res.status(503).json({ error: 'not_configured' });
+  await refreshPrices(admin);   // use the prices saved from the admin page (falls back to the built-in ones)
 
   const { type } = req.body || {};
 

@@ -271,7 +271,107 @@ function computeKitOrder(kitName, partnerPin) {
   return { items, total };
 }
 
+
+// ---------------------------------------------------------------------------------------------
+// LIVE CATALOG (editable from the admin page, stored in Supabase table site_catalog, row id "main")
+// The hard-coded tables above are the DEFAULTS. If the admin saves new prices, refreshPrices() copies them over the
+// tables IN PLACE (so every function above keeps working unchanged). If the table is missing or empty, nothing changes.
+// ---------------------------------------------------------------------------------------------
+const MRP = {
+  'Turmeric Powder': { '50g': 24, '100g': 48, '200g': 96, '500g': 235 },
+  'Red Chilli Powder': { '50g': 33, '100g': 60, '200g': 132, '500g': 310 },
+  'Dhaniya Powder': { '50g': 22, '100g': 42, '200g': 88, '500g': 210 },
+  'Ladi Pouch Pack': { '3 ladi': 300 }
+};
+const CATALOG_IMAGE_KEYS = ['turmeric', 'chilli', 'dhaniya', 'kit-starter', 'kit-growth', 'kit-business'];
+
+function buildCatalogFromTables() {
+  const products = {};
+  Object.keys(MRP).forEach((name) => {
+    const sizes = {};
+    Object.keys(MRP[name]).forEach((sz) => {
+      sizes[sz] = { mrp: MRP[name][sz], retailer: RETAILER_PRICE[name][sz], distributor: DISTRIBUTOR_PRICE[name][sz] };
+    });
+    products[name] = { sizes };
+  });
+  return { products, hotel: JSON.parse(JSON.stringify(HOTEL_PRICE)), images: {} };
+}
+const DEFAULT_CATALOG = JSON.stringify(buildCatalogFromTables());   // frozen copy of the hard-coded defaults
+function defaultCatalog() { return JSON.parse(DEFAULT_CATALOG); }
+
+const okNum = (v) => typeof v === 'number' && isFinite(v) && v > 0 && v <= 1000000;
+
+// Checks a catalog sent by the admin page. Returns a clean copy; throws Error(message) on anything wrong.
+function validateCatalog(cat) {
+  const def = defaultCatalog();
+  const out = { products: {}, hotel: { Branded: {}, Unbranded: {} }, images: {} };
+  const src = cat && typeof cat === 'object' ? cat : {};
+  Object.keys(def.products).forEach((name) => {
+    out.products[name] = { sizes: {} };
+    Object.keys(def.products[name].sizes).forEach((sz) => {
+      const s = (((src.products || {})[name] || {}).sizes || {})[sz] || {};
+      const row = {};
+      ['mrp', 'retailer', 'distributor'].forEach((f) => {
+        const n = Math.round(Number(s[f]) * 100) / 100;
+        if (!okNum(n)) throw new Error(name + ' ' + sz + ': ' + f.toUpperCase() + ' price must be a number above 0.');
+        row[f] = n;
+      });
+      out.products[name].sizes[sz] = row;
+    });
+  });
+  ['Branded', 'Unbranded'].forEach((kind) => {
+    Object.keys(def.hotel[kind]).forEach((name) => {
+      const n = Math.round(Number(((src.hotel || {})[kind] || {})[name]) * 100) / 100;
+      if (!okNum(n)) throw new Error('Hotel ' + kind + ' ' + name + ': rate per kg must be a number above 0.');
+      out.hotel[kind][name] = n;
+    });
+  });
+  const imgs = src.images && typeof src.images === 'object' ? src.images : {};
+  CATALOG_IMAGE_KEYS.forEach((k) => {
+    const u = String(imgs[k] || '');
+    if (u) {
+      if (!/^https:\/\/[a-z0-9.-]+\/storage\/v1\/object\/public\/product-images\/[\w./-]+$/i.test(u)) throw new Error('Image link for ' + k + ' is not valid.');
+      out.images[k] = u;
+    }
+  });
+  return out;
+}
+
+// Copies a (validated) catalog over the price tables in place.
+function applyCatalog(cat) {
+  let c;
+  try { c = validateCatalog(cat); } catch (e) { console.error('catalog ignored:', e.message); return false; }
+  Object.keys(c.products).forEach((name) => {
+    Object.keys(c.products[name].sizes).forEach((sz) => {
+      const r = c.products[name].sizes[sz];
+      MRP[name][sz] = r.mrp;
+      RETAILER_PRICE[name][sz] = r.retailer;
+      DISTRIBUTOR_PRICE[name][sz] = r.distributor;
+    });
+  });
+  Object.keys(RETAIL_PRODUCTS).forEach((key) => {            // website shop price = MRP of that pack
+    const p = RETAIL_PRODUCTS[key];
+    if (MRP[p.name] && MRP[p.name][p.weight]) p.price = MRP[p.name][p.weight];
+  });
+  ['Branded', 'Unbranded'].forEach((kind) => Object.assign(HOTEL_PRICE[kind], c.hotel[kind]));
+  return true;
+}
+
+let _lastRefresh = 0;
+// Call at the start of any request that charges money. Cached for 20 s per serverless instance.
+async function refreshPrices(admin) {
+  if (!admin || Date.now() - _lastRefresh < 20000) return;
+  try {
+    const r = await admin.from('site_catalog').select('data').eq('id', 'main').maybeSingle();
+    if (r.error) throw r.error;
+    if (r.data && r.data.data) applyCatalog(r.data.data);
+    _lastRefresh = Date.now();
+  } catch (e) { console.error('refreshPrices:', e.message || e); }   // keep the last good prices; never block an order
+}
+function forceRefreshNext() { _lastRefresh = 0; }
+
 module.exports = {
   RETAIL_PRODUCTS, deliveryChargeForGrams, computeRetailOrder,
   DISTRIBUTOR_PRICE, KIT_ITEMS, KIT_DELIVERY, isLocalDelivery, isRetailerAreaOpen, isHotelAreaOpen, tierPrice, computeKitOrder, computePartnerOrder, RETAILER_PRICE, HOTEL_PRICE,
+  MRP, CATALOG_IMAGE_KEYS, defaultCatalog, validateCatalog, applyCatalog, refreshPrices, forceRefreshNext,
 };
