@@ -294,17 +294,67 @@ function buildCatalogFromTables() {
     });
     products[name] = { sizes };
   });
-  return { products, hotel: JSON.parse(JSON.stringify(HOTEL_PRICE)), images: {} };
+  return { products, hotel: JSON.parse(JSON.stringify(HOTEL_PRICE)), images: {}, custom: [] };
 }
 const DEFAULT_CATALOG = JSON.stringify(buildCatalogFromTables());   // frozen copy of the hard-coded defaults
 function defaultCatalog() { return JSON.parse(DEFAULT_CATALOG); }
+
+
+// ---- products added by the admin (custom) ----
+const PACK_SIZES = ['50g', '100g', '200g', '500g'];       // packs a partner can order in bundles (BUNDLE_PACKS)
+const SHOP_SIZES = ['100g', '200g', '500g'];              // packs the website / app shop can sell
+const CUSTOM_MAX = 30;
+const CUSTOM_NAME_RE = /^[\p{L}\p{N}\p{M} .,&()\/-]{2,40}$/u;   // no < > " ' ` so the name is safe inside any page
+const CUSTOM_ID_RE = /^[a-z0-9]{3,20}$/;                   // letters+digits only: works in cart keys like garammasala_100g
+const RESERVED_IDS = ['turmeric', 'chilli', 'dhaniya', 'ladi', 'kit', 'custom'];
+const STORAGE_URL_RE = /^https:\/\/[a-z0-9.-]+\/storage\/v1\/object\/public\/product-images\/[\w./-]+$/i;
+const normName = (s) => String(s || '').trim().replace(/\s+/g, ' ');
+
+const BUILTIN_NAMES = Object.keys(defaultCatalog().products).map((n) => n.toLowerCase());   // from the frozen defaults, not the live tables
+
+function validateCustomList(list) {
+  if (list == null) return [];
+  if (!Array.isArray(list)) throw new Error('Products list is not valid.');
+  if (list.length > CUSTOM_MAX) throw new Error('You can add at most ' + CUSTOM_MAX + ' products.');
+  const ids = new Set(), names = new Set(BUILTIN_NAMES);
+  return list.map((c) => {
+    c = c || {};
+    const id = String(c.id || '');
+    if (!CUSTOM_ID_RE.test(id) || RESERVED_IDS.includes(id) || ids.has(id)) throw new Error('Product id is not valid.');
+    ids.add(id);
+    const name = normName(c.name);
+    if (!CUSTOM_NAME_RE.test(name)) throw new Error('Product name must be 2-40 characters (letters, numbers, space . , & ( ) / -).');
+    if (names.has(name.toLowerCase())) throw new Error('A product named "' + name + '" already exists.');
+    names.add(name.toLowerCase());
+    const hsn = String(c.hsn || '').trim();
+    if (hsn && !/^\d{4,8}$/.test(hsn)) throw new Error(name + ': HSN code must be 4 to 8 digits.');
+    const image = String(c.image || '');
+    if (image && !STORAGE_URL_RE.test(image)) throw new Error(name + ': picture link is not valid.');
+    const shop = !!c.shop, active = c.active !== false;
+    const sizes = {};
+    PACK_SIZES.forEach((sz) => {
+      const s = (c.sizes || {})[sz];
+      if (!s) return;
+      const row = {};
+      ['mrp', 'retailer', 'distributor'].forEach((f) => {
+        const n = Math.round(Number(s[f]) * 100) / 100;
+        if (!okNum(n)) throw new Error(name + ' ' + sz + ': ' + f.toUpperCase() + ' price must be a number above 0.');
+        row[f] = n;
+      });
+      sizes[sz] = row;
+    });
+    if (!Object.keys(sizes).length) throw new Error(name + ': choose at least one pack size.');
+    if (shop && !sizes['100g']) throw new Error(name + ': to sell on the website / app the 100g pack is required.');
+    return { id, name, hsn, image, shop, active, sizes };
+  });
+}
 
 const okNum = (v) => typeof v === 'number' && isFinite(v) && v > 0 && v <= 1000000;
 
 // Checks a catalog sent by the admin page. Returns a clean copy; throws Error(message) on anything wrong.
 function validateCatalog(cat) {
   const def = defaultCatalog();
-  const out = { products: {}, hotel: { Branded: {}, Unbranded: {} }, images: {} };
+  const out = { products: {}, hotel: { Branded: {}, Unbranded: {} }, images: {}, custom: [] };
   const src = cat && typeof cat === 'object' ? cat : {};
   Object.keys(def.products).forEach((name) => {
     out.products[name] = { sizes: {} };
@@ -334,6 +384,7 @@ function validateCatalog(cat) {
       out.images[k] = u;
     }
   });
+  out.custom = validateCustomList(src.custom);
   return out;
 }
 
@@ -354,8 +405,24 @@ function applyCatalog(cat) {
     if (MRP[p.name] && MRP[p.name][p.weight]) p.price = MRP[p.name][p.weight];
   });
   ['Branded', 'Unbranded'].forEach((kind) => Object.assign(HOTEL_PRICE[kind], c.hotel[kind]));
+  // products added by the admin: first drop the ones added last time (so a deleted / hidden product stops being orderable), then add the active ones
+  _customApplied.forEach((a) => {
+    delete MRP[a.name]; delete RETAILER_PRICE[a.name]; delete DISTRIBUTOR_PRICE[a.name];
+    a.keys.forEach((k) => { delete RETAIL_PRODUCTS[k]; });
+  });
+  _customApplied = [];
+  c.custom.filter((x) => x.active).forEach((x) => {
+    MRP[x.name] = {}; RETAILER_PRICE[x.name] = {}; DISTRIBUTOR_PRICE[x.name] = {};
+    const keys = [];
+    Object.keys(x.sizes).forEach((sz) => {
+      MRP[x.name][sz] = x.sizes[sz].mrp; RETAILER_PRICE[x.name][sz] = x.sizes[sz].retailer; DISTRIBUTOR_PRICE[x.name][sz] = x.sizes[sz].distributor;
+      if (x.shop && SHOP_SIZES.includes(sz)) { const k = x.id + '_' + sz; RETAIL_PRODUCTS[k] = { name: x.name, price: x.sizes[sz].mrp, weight: sz }; keys.push(k); }
+    });
+    _customApplied.push({ name: x.name, keys });
+  });
   return true;
 }
+let _customApplied = [];
 
 let _lastRefresh = 0;
 // Call at the start of any request that charges money. Cached for 20 s per serverless instance.
@@ -373,5 +440,5 @@ function forceRefreshNext() { _lastRefresh = 0; }
 module.exports = {
   RETAIL_PRODUCTS, deliveryChargeForGrams, computeRetailOrder,
   DISTRIBUTOR_PRICE, KIT_ITEMS, KIT_DELIVERY, isLocalDelivery, isRetailerAreaOpen, isHotelAreaOpen, tierPrice, computeKitOrder, computePartnerOrder, RETAILER_PRICE, HOTEL_PRICE,
-  MRP, CATALOG_IMAGE_KEYS, defaultCatalog, validateCatalog, applyCatalog, refreshPrices, forceRefreshNext,
+  MRP, CATALOG_IMAGE_KEYS, PACK_SIZES, SHOP_SIZES, CUSTOM_MAX, RESERVED_IDS, normName, defaultCatalog, validateCatalog, applyCatalog, refreshPrices, forceRefreshNext,
 };

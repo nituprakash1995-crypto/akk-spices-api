@@ -24,7 +24,10 @@ module.exports = async (req, res) => {
     const admin = getSupabaseAdmin();
     if (admin) {
       const r = await admin.from('site_catalog').select('data, updated_at').eq('id', 'main').maybeSingle();
-      if (!r.error && r.data && r.data.data) { catalog = validateCatalog(r.data.data); updated = r.data.updated_at; }
+      if (!r.error && r.data && r.data.data) {
+        catalog = validateCatalog(r.data.data); updated = r.data.updated_at;
+        catalog.custom = catalog.custom.filter((x) => x.active);   // hidden products are not public
+      }
     }
   } catch (e) { console.error('catalog:', e.message || e); }   // any problem -> default prices, never an error page
   return res.status(200).json({ catalog, updated });

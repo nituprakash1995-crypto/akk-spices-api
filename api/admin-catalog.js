@@ -24,6 +24,17 @@ function safeEqual(a, b) {
   return crypto.timingSafeEqual(ha, hb);
 }
 
+
+// id = lowercase letters + digits only (works inside cart keys like garammasala_100g)
+function makeProductId(name, taken) {
+  let base = String(name || '').normalize('NFKD').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 14);
+  if (base.length < 3) base = 'item' + base;
+  let id = base, n = 2;
+  while (taken.has(id) || P.RESERVED_IDS.includes(id)) { id = base.slice(0, 16) + n; n++; }
+  return id;
+}
+const PRODUCT_KEY = /^p:([a-z0-9]{3,20})$/;
+
 async function readCatalog(admin) {
   const r = await admin.from('site_catalog').select('data, updated_at').eq('id', 'main').maybeSingle();
   if (r.error) {
@@ -74,38 +85,71 @@ module.exports = async (req, res) => {
       try {
         // images are managed by upload/remove actions, so keep the ones already saved
         const cur = await readCatalog(admin);
-        const incoming = Object.assign({}, b.catalog, { images: cur.catalog.images });
+        const incoming = Object.assign({}, b.catalog, { images: cur.catalog.images, custom: cur.catalog.custom });
         clean = await writeCatalog(admin, incoming);
       } catch (e) { if (e.setup) throw e; return res.status(400).json({ error: e.message }); }
       return res.status(200).json({ ok: true, catalog: clean });
     }
     if (b.action === 'upload_image') {
       const key = String(b.key || '');
-      if (!P.CATALOG_IMAGE_KEYS.includes(key)) return res.status(400).json({ error: 'Unknown image slot.' });
+      const pm = PRODUCT_KEY.exec(key);
+      if (!pm && !P.CATALOG_IMAGE_KEYS.includes(key)) return res.status(400).json({ error: 'Unknown image slot.' });
       const ext = MIME_EXT[b.contentType];
       if (!ext) return res.status(400).json({ error: 'Only JPG, PNG or WEBP pictures are allowed.' });
       const buf = Buffer.from(String(b.dataBase64 || ''), 'base64');
       if (!buf.length) return res.status(400).json({ error: 'Empty file.' });
       if (buf.length > MAX_IMAGE_BYTES) return res.status(400).json({ error: 'Picture is too big (max 3 MB).' });
-      const path = key + '-' + Date.now() + '.' + ext;
+      const cur = await readCatalog(admin);
+      const prod = pm && cur.catalog.custom.find((x) => x.id === pm[1]);
+      if (pm && !prod) return res.status(404).json({ error: 'Product not found. Save the product first.' });
+      const path = (pm ? 'p-' + pm[1] : key) + '-' + Date.now() + '.' + ext;
       const up = await admin.storage.from(BUCKET).upload(path, buf, { contentType: b.contentType, cacheControl: '31536000', upsert: false });
       if (up.error) {
         if (/bucket/i.test(up.error.message || '')) return res.status(503).json({ error: 'setup_needed' });
         throw up.error;
       }
       const url = admin.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
-      const cur = await readCatalog(admin);
-      cur.catalog.images[key] = url;
+      if (prod) prod.image = url; else cur.catalog.images[key] = url;
       await writeCatalog(admin, cur.catalog);
       return res.status(200).json({ ok: true, url });
     }
     if (b.action === 'remove_image') {
       const key = String(b.key || '');
-      if (!P.CATALOG_IMAGE_KEYS.includes(key)) return res.status(400).json({ error: 'Unknown image slot.' });
+      const pm = PRODUCT_KEY.exec(key);
+      if (!pm && !P.CATALOG_IMAGE_KEYS.includes(key)) return res.status(400).json({ error: 'Unknown image slot.' });
       const cur = await readCatalog(admin);
-      delete cur.catalog.images[key];            // back to the original picture that ships with the website
+      if (pm) { const prod = cur.catalog.custom.find((x) => x.id === pm[1]); if (prod) prod.image = ''; }
+      else delete cur.catalog.images[key];            // back to the original picture that ships with the website
       await writeCatalog(admin, cur.catalog);
       return res.status(200).json({ ok: true });
+    }
+
+    // ---------------- products added by the admin ----------------
+    if (b.action === 'save_product') {
+      const cur = await readCatalog(admin);
+      const inp = b.product || {};
+      const list = cur.catalog.custom.slice();
+      let id = String(inp.id || '');
+      const idx = id ? list.findIndex((x) => x.id === id) : -1;
+      if (id && idx < 0) return res.status(404).json({ error: 'Product not found.' });
+      if (!id) id = makeProductId(inp.name, new Set(list.map((x) => x.id)));
+      const next = {
+        id, name: P.normName(inp.name), hsn: String(inp.hsn || '').trim(),
+        image: idx >= 0 ? list[idx].image : '',               // pictures change only through upload / remove
+        shop: !!inp.shop, active: inp.active !== false, sizes: inp.sizes || {},
+      };
+      if (idx >= 0) list[idx] = next; else list.push(next);
+      let clean;
+      try { clean = await writeCatalog(admin, Object.assign({}, cur.catalog, { custom: list })); }
+      catch (e) { if (e.setup) throw e; return res.status(400).json({ error: e.message }); }
+      return res.status(200).json({ ok: true, id, catalog: clean });
+    }
+    if (b.action === 'delete_product') {
+      const id = String(b.id || '');
+      const cur = await readCatalog(admin);
+      if (!cur.catalog.custom.some((x) => x.id === id)) return res.status(404).json({ error: 'Product not found.' });
+      const clean = await writeCatalog(admin, Object.assign({}, cur.catalog, { custom: cur.catalog.custom.filter((x) => x.id !== id) }));
+      return res.status(200).json({ ok: true, catalog: clean });
     }
 
     // ---------------- partners ----------------
