@@ -152,6 +152,35 @@ module.exports = async (req, res) => {
       return res.status(200).json({ ok: true, catalog: clean });
     }
 
+    // ---------------- income / dues report: ALL orders, only the fields the report needs ----------------
+    // (the orders list in admin-orders.js only loads the latest 500 / 300, which would make yearly totals too low)
+    if (b.action === 'report_data') {
+      const fetchAll = async (table, cols) => {
+        const out = [];
+        for (let from = 0; from < 50000; from += 1000) {
+          const r = await admin.from(table).select(cols).order('created_at', { ascending: false }).order('id').range(from, from + 999);
+          if (r.error) throw r.error;
+          const rows = r.data || [];
+          out.push(...rows);
+          if (rows.length < 1000) break;
+        }
+        return out;
+      };
+      const retail = (await fetchAll('retail_orders', 'id, order_ref, created_at, status, total_amount, customer_name, customer_phone, items')).map((o) => ({
+        id: o.id, order_ref: o.order_ref, created_at: o.created_at, status: o.status, total_amount: o.total_amount,
+        customer_name: o.customer_name, customer_phone: o.customer_phone,
+        items: (Array.isArray(o.items) ? o.items : []).filter((i) => i && i.key === 'meta'),   // only the payments record of manual invoices
+      }));
+      const po = await fetchAll('partner_orders', 'id, order_ref, created_at, status, total_amount, partner_id');
+      const ids = [...new Set(po.map((o) => o.partner_id).filter(Boolean))];
+      const byId = {};
+      for (let i = 0; i < ids.length; i += 100) {
+        const pr = await admin.from('partners').select('id, business_name, contact_name, phone, partner_type').in('id', ids.slice(i, i + 100));
+        (pr.data || []).forEach((p) => { byId[p.id] = p; });
+      }
+      return res.status(200).json({ ok: true, orders: retail, partnerOrders: po.map((o) => ({ ...o, partner: byId[o.partner_id] || null })) });
+    }
+
     // ---------------- partners ----------------
     if (b.action === 'list_partners') {
       const pr = await admin.from('partners').select('*').order('created_at', { ascending: false }).limit(1000);
