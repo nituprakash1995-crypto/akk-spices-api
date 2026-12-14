@@ -98,7 +98,8 @@ const DISTRIBUTOR_PRICE = {
   'Turmeric Powder': { '50g': 16.80, '100g': 33.60, '200g': 67.20, '500g': 164.50 },
   'Red Chilli Powder': { '50g': 23.10, '100g': 42.00, '200g': 92.40, '500g': 217.00 },
   'Dhaniya Powder': { '50g': 15.40, '100g': 29.40, '200g': 61.60, '500g': 147.00 },
-  'Ladi Pouch Pack': { '3 ladi': 210.00 }
+  'Ladi Pouch Pack': { '3 ladi': 210.00 },
+  'Turmeric Ladi Pouch (10)': { '1 ladi': 70.00 }, 'Red Chilli Ladi Pouch (10)': { '1 ladi': 70.00 }, 'Dhaniya Ladi Pouch (10)': { '1 ladi': 70.00 }
 };
 
 
@@ -111,12 +112,19 @@ const RETAILER_PRICE = {
   'Turmeric Powder': { '50g': 19.20, '100g': 38.40, '200g': 76.80, '500g': 188.00 },
   'Red Chilli Powder': { '50g': 26.40, '100g': 48.00, '200g': 105.60, '500g': 248.00 },
   'Dhaniya Powder': { '50g': 17.60, '100g': 33.60, '200g': 70.40, '500g': 168.00 },
-  'Ladi Pouch Pack': { '3 ladi': 240.00 }
+  'Ladi Pouch Pack': { '3 ladi': 240.00 },
+  'Turmeric Ladi Pouch (10)': { '1 ladi': 80.00 }, 'Red Chilli Ladi Pouch (10)': { '1 ladi': 80.00 }, 'Dhaniya Ladi Pouch (10)': { '1 ladi': 80.00 }
 };
 const BUNDLE_PACKS = { '50g': 40, '100g': 20, '200g': 10, '500g': 4 };
 const LADI_PRODUCT = 'Ladi Pouch Pack';
 const LADI_SIZE = '3 ladi';
 const LADI_GRAMS = 450;
+const LADI_SINGLE_SIZE = '1 ladi';   // one ladi of ONE masala: ordered per ladi (qty 1 = 1 ladi). Built-in: 10 pouches x 15g = 150g
+const LADI_META = {
+  'Turmeric Ladi Pouch (10)': { pouch: 10, pouches: 10, grams: 150 },
+  'Red Chilli Ladi Pouch (10)': { pouch: 10, pouches: 10, grams: 150 },
+  'Dhaniya Ladi Pouch (10)': { pouch: 10, pouches: 10, grams: 150 },
+};
 const HANGER_CHARGE = 25;       // optional hanger when fewer than HANGER_FREE_BUNDLES ladi bundles are ordered
 const HANGER_FREE_BUNDLES = 5;  // 5 or more ladi bundles: hanger is free
 const PARTNER_DELIVERY_LABEL = 'Delivery charges (Bihar)';
@@ -176,13 +184,14 @@ function computePartnerOrder(lines, tier, partnerPin, wantsHanger) {
     if (seen.has(key)) throw new Error('invalid_qty');
     seen.add(key);
     const isLadi = product === LADI_PRODUCT && size === LADI_SIZE;
-    const unit = isLadi ? 1 : BUNDLE_PACKS[size];
+    const isSingleLadi = size === LADI_SINGLE_SIZE;        // a single-masala ladi (built-in, or added from the admin page)
+    const unit = (isLadi || isSingleLadi) ? 1 : BUNDLE_PACKS[size];
     if (!unit) throw new Error('unknown_product');
     const packs = q * unit;
     const lineTotal = round2(packs * price);
     items.push({ product, size, qty: packs, price, lineTotal });
     goods += lineTotal;
-    grams += packs * (isLadi ? LADI_GRAMS : parseInt(size, 10));
+    grams += packs * (isLadi ? LADI_GRAMS : isSingleLadi ? ((LADI_META[product] || {}).grams || 150) : parseInt(size, 10));
     packsTotal += packs;
     if (isLadi) ladiBundles += q;
   }
@@ -281,7 +290,8 @@ const MRP = {
   'Turmeric Powder': { '50g': 24, '100g': 48, '200g': 96, '500g': 235 },
   'Red Chilli Powder': { '50g': 33, '100g': 60, '200g': 132, '500g': 310 },
   'Dhaniya Powder': { '50g': 22, '100g': 42, '200g': 88, '500g': 210 },
-  'Ladi Pouch Pack': { '3 ladi': 300 }
+  'Ladi Pouch Pack': { '3 ladi': 300 },
+  'Turmeric Ladi Pouch (10)': { '1 ladi': 100 }, 'Red Chilli Ladi Pouch (10)': { '1 ladi': 100 }, 'Dhaniya Ladi Pouch (10)': { '1 ladi': 100 }   // 1 ladi = 10 pouches x Rs10
 };
 const CATALOG_IMAGE_KEYS = ['turmeric', 'chilli', 'dhaniya', 'kit-starter', 'kit-growth', 'kit-business'];
 
@@ -306,6 +316,8 @@ const SHOP_SIZES = ['100g', '200g', '500g'];              // packs the website /
 const CUSTOM_MAX = 30;
 const CUSTOM_NAME_RE = /^[\p{L}\p{N}\p{M} .,&()\/-]{2,40}$/u;   // no < > " ' ` so the name is safe inside any page
 const CUSTOM_ID_RE = /^[a-z0-9]{3,20}$/;                   // letters+digits only: works in cart keys like garammasala_100g
+const LADI_POUCH_PRICES = [10, 5];                        // pouch prices (Rs) a ladi pack can be made of
+const ladiNameOf = (name, pouch) => name + ' Ladi Pouch (' + pouch + ')';
 const RESERVED_IDS = ['turmeric', 'chilli', 'dhaniya', 'ladi', 'kit', 'custom'];
 const STORAGE_URL_RE = /^https:\/\/[a-z0-9.-]+\/storage\/v1\/object\/public\/product-images\/[\w./-]+$/i;
 const normName = (s) => String(s || '').trim().replace(/\s+/g, ' ');
@@ -343,9 +355,31 @@ function validateCustomList(list) {
       });
       sizes[sz] = row;
     });
-    if (!Object.keys(sizes).length) throw new Error(name + ': choose at least one pack size.');
+    // ladi pouch packs (Rs10 or Rs5 pouches): ordered by the ladi in the partner portal, never sold on the website
+    const ladi = [], seenPouch = new Set();
+    (Array.isArray(c.ladi) ? c.ladi : []).forEach((l) => {
+      l = l || {};
+      const pouch = Number(l.pouch);
+      if (!LADI_POUCH_PRICES.includes(pouch) || seenPouch.has(pouch)) throw new Error(name + ': a ladi pouch pack must be for Rs 10 or Rs 5 pouches (each only once).');
+      seenPouch.add(pouch);
+      const pouches = Number(l.pouches), grams = Number(l.grams);
+      if (!Number.isInteger(pouches) || pouches < 1 || pouches > 50) throw new Error(name + ' ladi (Rs' + pouch + '): pouches per ladi must be a whole number from 1 to 50.');
+      if (!(grams > 0 && grams <= 500)) throw new Error(name + ' ladi (Rs' + pouch + '): grams per pouch must be above 0 (and at most 500).');
+      const row = { pouch, pouches, grams: Math.round(grams * 10) / 10 };
+      ['mrp', 'retailer', 'distributor'].forEach((f) => {
+        const n = Math.round(Number(l[f]) * 100) / 100;
+        if (!okNum(n)) throw new Error(name + ' ladi (Rs' + pouch + '): ' + f.toUpperCase() + ' price must be a number above 0.');
+        row[f] = n;
+      });
+      const ln = ladiNameOf(name, pouch);
+      if (names.has(ln.toLowerCase())) throw new Error('A product named "' + ln + '" already exists.');
+      names.add(ln.toLowerCase());
+      ladi.push(row);
+    });
+    ladi.sort((a, b) => b.pouch - a.pouch);
+    if (!Object.keys(sizes).length && !ladi.length) throw new Error(name + ': choose at least one pack size or a ladi pouch pack.');
     if (shop && !sizes['100g']) throw new Error(name + ': to sell on the website / app the 100g pack is required.');
-    return { id, name, hsn, image, shop, active, sizes };
+    return { id, name, hsn, image, shop, active, sizes, ladi };
   });
 }
 
@@ -359,7 +393,8 @@ function validateCatalog(cat) {
   Object.keys(def.products).forEach((name) => {
     out.products[name] = { sizes: {} };
     Object.keys(def.products[name].sizes).forEach((sz) => {
-      const s = (((src.products || {})[name] || {}).sizes || {})[sz] || {};
+      const saved = (((src.products || {})[name] || {}).sizes || {})[sz];
+      const s = saved === undefined ? def.products[name].sizes[sz] : (saved || {});   // never saved before (e.g. a product added later): use the built-in rate
       const row = {};
       ['mrp', 'retailer', 'distributor'].forEach((f) => {
         const n = Math.round(Number(s[f]) * 100) / 100;
@@ -407,18 +442,25 @@ function applyCatalog(cat) {
   ['Branded', 'Unbranded'].forEach((kind) => Object.assign(HOTEL_PRICE[kind], c.hotel[kind]));
   // products added by the admin: first drop the ones added last time (so a deleted / hidden product stops being orderable), then add the active ones
   _customApplied.forEach((a) => {
-    delete MRP[a.name]; delete RETAILER_PRICE[a.name]; delete DISTRIBUTOR_PRICE[a.name];
+    a.names.forEach((n) => { delete MRP[n]; delete RETAILER_PRICE[n]; delete DISTRIBUTOR_PRICE[n]; delete LADI_META[n]; });
     a.keys.forEach((k) => { delete RETAIL_PRODUCTS[k]; });
   });
   _customApplied = [];
   c.custom.filter((x) => x.active).forEach((x) => {
-    MRP[x.name] = {}; RETAILER_PRICE[x.name] = {}; DISTRIBUTOR_PRICE[x.name] = {};
-    const keys = [];
-    Object.keys(x.sizes).forEach((sz) => {
-      MRP[x.name][sz] = x.sizes[sz].mrp; RETAILER_PRICE[x.name][sz] = x.sizes[sz].retailer; DISTRIBUTOR_PRICE[x.name][sz] = x.sizes[sz].distributor;
-      if (x.shop && SHOP_SIZES.includes(sz)) { const k = x.id + '_' + sz; RETAIL_PRODUCTS[k] = { name: x.name, price: x.sizes[sz].mrp, weight: sz }; keys.push(k); }
+    const keys = [], names = [];
+    if (Object.keys(x.sizes).length) {
+      names.push(x.name); MRP[x.name] = {}; RETAILER_PRICE[x.name] = {}; DISTRIBUTOR_PRICE[x.name] = {};
+      Object.keys(x.sizes).forEach((sz) => {
+        MRP[x.name][sz] = x.sizes[sz].mrp; RETAILER_PRICE[x.name][sz] = x.sizes[sz].retailer; DISTRIBUTOR_PRICE[x.name][sz] = x.sizes[sz].distributor;
+        if (x.shop && SHOP_SIZES.includes(sz)) { const k = x.id + '_' + sz; RETAIL_PRODUCTS[k] = { name: x.name, price: x.sizes[sz].mrp, weight: sz }; keys.push(k); }
+      });
+    }
+    x.ladi.forEach((l) => {                                    // each ladi pack is its own orderable product: "<name> Ladi Pouch (10)", size "1 ladi"
+      const ln = ladiNameOf(x.name, l.pouch);
+      names.push(ln); MRP[ln] = { [LADI_SINGLE_SIZE]: l.mrp }; RETAILER_PRICE[ln] = { [LADI_SINGLE_SIZE]: l.retailer }; DISTRIBUTOR_PRICE[ln] = { [LADI_SINGLE_SIZE]: l.distributor };
+      LADI_META[ln] = { pouch: l.pouch, pouches: l.pouches, grams: Math.round(l.pouches * l.grams * 10) / 10 };
     });
-    _customApplied.push({ name: x.name, keys });
+    _customApplied.push({ names, keys });
   });
   return true;
 }
@@ -440,5 +482,5 @@ function forceRefreshNext() { _lastRefresh = 0; }
 module.exports = {
   RETAIL_PRODUCTS, deliveryChargeForGrams, computeRetailOrder,
   DISTRIBUTOR_PRICE, KIT_ITEMS, KIT_DELIVERY, isLocalDelivery, isRetailerAreaOpen, isHotelAreaOpen, tierPrice, computeKitOrder, computePartnerOrder, RETAILER_PRICE, HOTEL_PRICE,
-  MRP, CATALOG_IMAGE_KEYS, PACK_SIZES, SHOP_SIZES, CUSTOM_MAX, RESERVED_IDS, normName, defaultCatalog, validateCatalog, applyCatalog, refreshPrices, forceRefreshNext,
+  MRP, LADI_META, LADI_POUCH_PRICES, ladiNameOf, CATALOG_IMAGE_KEYS, PACK_SIZES, SHOP_SIZES, CUSTOM_MAX, RESERVED_IDS, normName, defaultCatalog, validateCatalog, applyCatalog, refreshPrices, forceRefreshNext,
 };

@@ -136,7 +136,7 @@ module.exports = async (req, res) => {
       const next = {
         id, name: P.normName(inp.name), hsn: String(inp.hsn || '').trim(),
         image: idx >= 0 ? list[idx].image : '',               // pictures change only through upload / remove
-        shop: !!inp.shop, active: inp.active !== false, sizes: inp.sizes || {},
+        shop: !!inp.shop, active: inp.active !== false, sizes: inp.sizes || {}, ladi: Array.isArray(inp.ladi) ? inp.ladi : [],
       };
       if (idx >= 0) list[idx] = next; else list.push(next);
       let clean;
