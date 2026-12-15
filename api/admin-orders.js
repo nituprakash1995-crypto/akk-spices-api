@@ -102,7 +102,9 @@ function buildManualOrder(o) {
     if (!(amt > 0) || amt > total + 0.004) throw new Error('Amount received must be more than 0 and not more than the invoice total (Rs ' + total + ').');
     payments.push({ date: payDate, amount: amt, mode: payment });
   }
-  items.push({ key: 'meta', gstin, contact: txt(o.contact, 80) });
+  const meta = { key: 'meta', gstin, contact: txt(o.contact, 80) };
+  if (o.customerType === 'distributor') meta.customerType = 'distributor';   // B2B invoice at distributor rates (MRP less 30%); retailer / hotel are told apart as before
+  items.push(meta);
   const ap = applyPayments(items, payments, total, 'placed');
 
   let createdAt = null;
