@@ -125,6 +125,9 @@ const LADI_META = {
   'Red Chilli Ladi Pouch (10)': { pouch: 10, pouches: 10, grams: 150 },
   'Dhaniya Ladi Pouch (10)': { pouch: 10, pouches: 10, grams: 150 },
 };
+// Retailers order by the PIECE (qty = number of packs), at least RETAILER_MIN_PIECES of every 50g / 100g / 200g / 500g line they order.
+// Distributors order in 2 KG bundles (BUNDLE_PACKS). Ladi products keep their own units for everyone.
+const RETAILER_MIN_PIECES = 3;
 const HANGER_CHARGE = 25;       // optional hanger when fewer than HANGER_FREE_BUNDLES ladi bundles are ordered
 const HANGER_FREE_BUNDLES = 5;  // 5 or more ladi bundles: hanger is free
 const PARTNER_DELIVERY_LABEL = 'Delivery charges (Bihar)';
@@ -166,7 +169,8 @@ function partnerTierPrice(product, size, tier) {
 }
 
 // lines: [{ product, size, qty }]  (qty = bundles). Returns { items (stored in packs), total }.
-function computePartnerOrder(lines, tier, partnerPin, wantsHanger) {
+function computePartnerOrder(lines, tier, partnerPin, wantsHanger, opts) {
+  opts = opts || {};
   if (tier === 'hotel') return computeHotelOrder(lines);
   if (!Array.isArray(lines) || lines.length === 0) throw new Error('empty_cart');
   const items = [];
@@ -185,7 +189,10 @@ function computePartnerOrder(lines, tier, partnerPin, wantsHanger) {
     seen.add(key);
     const isLadi = product === LADI_PRODUCT && size === LADI_SIZE;
     const isSingleLadi = size === LADI_SINGLE_SIZE;        // a single-masala ladi (built-in, or added from the admin page)
-    const unit = (isLadi || isSingleLadi) ? 1 : BUNDLE_PACKS[size];
+    const byPiece = tier === 'retailer' && !isLadi && !isSingleLadi;        // retailer standard packs: qty = pieces
+    if (byPiece && !opts.pieces) throw new Error('page_outdated');          // an old cached page would send BUNDLES: refuse instead of mis-charging
+    if (byPiece && q < RETAILER_MIN_PIECES) throw new Error('min_qty');
+    const unit = (isLadi || isSingleLadi || byPiece) ? 1 : BUNDLE_PACKS[size];
     if (!unit) throw new Error('unknown_product');
     const packs = q * unit;
     const lineTotal = round2(packs * price);
@@ -482,5 +489,5 @@ function forceRefreshNext() { _lastRefresh = 0; }
 module.exports = {
   RETAIL_PRODUCTS, deliveryChargeForGrams, computeRetailOrder,
   DISTRIBUTOR_PRICE, KIT_ITEMS, KIT_DELIVERY, isLocalDelivery, isRetailerAreaOpen, isHotelAreaOpen, tierPrice, computeKitOrder, computePartnerOrder, RETAILER_PRICE, HOTEL_PRICE,
-  MRP, LADI_META, LADI_POUCH_PRICES, ladiNameOf, CATALOG_IMAGE_KEYS, PACK_SIZES, SHOP_SIZES, CUSTOM_MAX, RESERVED_IDS, normName, defaultCatalog, validateCatalog, applyCatalog, refreshPrices, forceRefreshNext,
+  RETAILER_MIN_PIECES, MRP, LADI_META, LADI_POUCH_PRICES, ladiNameOf, CATALOG_IMAGE_KEYS, PACK_SIZES, SHOP_SIZES, CUSTOM_MAX, RESERVED_IDS, normName, defaultCatalog, validateCatalog, applyCatalog, refreshPrices, forceRefreshNext,
 };
