@@ -393,6 +393,18 @@ function validateCustomList(list) {
 const okNum = (v) => typeof v === 'number' && isFinite(v) && v > 0 && v <= 1000000;
 
 // Checks a catalog sent by the admin page. Returns a clean copy; throws Error(message) on anything wrong.
+// Rates that used to carry paise before they were rounded to whole rupees. Any admin action that touches the catalog (a picture upload,
+// saving a product ...) stores the WHOLE catalog, so a database row can still hold exactly these old numbers by accident. Such a value is
+// treated as "never changed by the owner" and replaced by the current whole-rupee default. A rate the owner really typed is never touched.
+const LEGACY_RATES = {
+  retailer: {
+    'Turmeric Powder': { '50g': 19.2, '100g': 38.4, '200g': 76.8 }, 'Red Chilli Powder': { '50g': 26.4, '200g': 105.6 }, 'Dhaniya Powder': { '50g': 17.6, '100g': 33.6, '200g': 70.4 },
+  },
+  distributor: {
+    'Turmeric Powder': { '50g': 16.8, '100g': 33.6, '200g': 67.2, '500g': 164.5 }, 'Red Chilli Powder': { '50g': 23.1, '200g': 92.4 }, 'Dhaniya Powder': { '50g': 15.4, '100g': 29.4, '200g': 61.6 },
+  },
+};
+
 function validateCatalog(cat) {
   const def = defaultCatalog();
   const out = { products: {}, hotel: { Branded: {}, Unbranded: {} }, images: {}, custom: [] };
@@ -407,6 +419,10 @@ function validateCatalog(cat) {
         const n = Math.round(Number(s[f]) * 100) / 100;
         if (!okNum(n)) throw new Error(name + ' ' + sz + ': ' + f.toUpperCase() + ' price must be a number above 0.');
         row[f] = n;
+      });
+      ['retailer', 'distributor'].forEach((f) => {
+        const legacy = ((LEGACY_RATES[f] || {})[name] || {})[sz];
+        if (legacy !== undefined && Math.abs(row[f] - legacy) < 0.005) row[f] = def.products[name].sizes[sz][f];   // old paise rate left in the database: use the whole-rupee default
       });
       out.products[name].sizes[sz] = row;
     });
