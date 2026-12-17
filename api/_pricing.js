@@ -95,9 +95,9 @@ function computeRetailOrder(items, location) {
 // ---------- Distributor kits (Partner Dashboard) ----------
 // Mirrors partner/partner-config.js DISTRIBUTOR_PRICE + KITS exactly.
 const DISTRIBUTOR_PRICE = {
-  'Turmeric Powder': { '50g': 16.80, '100g': 33.60, '200g': 67.20, '500g': 164.50 },
-  'Red Chilli Powder': { '50g': 23.10, '100g': 42.00, '200g': 92.40, '500g': 217.00 },
-  'Dhaniya Powder': { '50g': 15.40, '100g': 29.40, '200g': 61.60, '500g': 147.00 },
+  'Turmeric Powder': { '50g': 17, '100g': 34, '200g': 67, '500g': 165 },
+  'Red Chilli Powder': { '50g': 23, '100g': 42, '200g': 92, '500g': 217 },
+  'Dhaniya Powder': { '50g': 15, '100g': 29, '200g': 62, '500g': 147 },
   'Ladi Pouch Pack': { '3 ladi': 210.00 },
   'Turmeric Ladi Pouch (10)': { '1 ladi': 70.00 }, 'Red Chilli Ladi Pouch (10)': { '1 ladi': 70.00 }, 'Dhaniya Ladi Pouch (10)': { '1 ladi': 70.00 }
 };
@@ -109,9 +109,9 @@ const DISTRIBUTOR_PRICE = {
 // Prices per pack come from the tier's table; everything is recalculated here so the UPI amount is trusted.
 // ---------------------------------------------------------------------------------------------
 const RETAILER_PRICE = {
-  'Turmeric Powder': { '50g': 19.20, '100g': 38.40, '200g': 76.80, '500g': 188.00 },
-  'Red Chilli Powder': { '50g': 26.40, '100g': 48.00, '200g': 105.60, '500g': 248.00 },
-  'Dhaniya Powder': { '50g': 17.60, '100g': 33.60, '200g': 70.40, '500g': 168.00 },
+  'Turmeric Powder': { '50g': 19, '100g': 38, '200g': 77, '500g': 188 },
+  'Red Chilli Powder': { '50g': 26, '100g': 48, '200g': 106, '500g': 248 },
+  'Dhaniya Powder': { '50g': 18, '100g': 34, '200g': 70, '500g': 168 },
   'Ladi Pouch Pack': { '3 ladi': 240.00 },
   'Turmeric Ladi Pouch (10)': { '1 ladi': 80.00 }, 'Red Chilli Ladi Pouch (10)': { '1 ladi': 80.00 }, 'Dhaniya Ladi Pouch (10)': { '1 ladi': 80.00 }
 };
