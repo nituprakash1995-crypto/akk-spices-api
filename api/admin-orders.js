@@ -9,6 +9,7 @@
 // If ADMIN_PASSWORD is not set this endpoint stays closed (503).
 
 'use strict';
+const { rejectUnlessAdmin } = require('./_adminGuard');
 const crypto = require('crypto');
 const { getSupabaseAdmin } = require('./_supabase-admin');
 const SIGNATURE = require('./_signature');
@@ -92,7 +93,12 @@ function buildManualOrder(o) {
   let discount = round2(Number(o.discount) || 0);
   if (discount < 0) throw new Error('Discount is not valid.');
   discount = Math.min(discount, subtotal);
-  const total = Math.round(subtotal - discount + delivery);
+  // GST charged EXTRA on top of the rates (only when the owner types a % for a customer who wants a GST bill). 0 / empty = the usual bill where
+  // the GST is already inside the rates. It applies to the goods after discount; the delivery charge keeps its own (inclusive) GST.
+  const gstExtra = round2(Number(o.gstExtra) || 0);
+  if (gstExtra < 0 || gstExtra > 40) throw new Error('GST % must be between 0 and 40.');
+  const gstAmount = gstExtra > 0 ? round2((subtotal - discount) * gstExtra / 100) : 0;
+  const total = Math.round(subtotal - discount + gstAmount + delivery);
   // payment received when the invoice is made (optional): empty amount = paid in full, on the invoice date
   const payDate = isDay(o.paidOn) ? o.paidOn : (isDay(o.date) ? o.date : todayIST());
   const payments = [];
@@ -103,6 +109,7 @@ function buildManualOrder(o) {
     payments.push({ date: payDate, amount: amt, mode: payment });
   }
   const meta = { key: 'meta', gstin, contact: txt(o.contact, 80) };
+  if (gstExtra > 0) meta.gstExtra = gstExtra;                                // invoice shows the rates without GST and adds this GST on top
   if (o.customerType === 'distributor') meta.customerType = 'distributor';   // B2B invoice at distributor rates (MRP less 30%); retailer / hotel are told apart as before
   items.push(meta);
   const ap = applyPayments(items, payments, total, 'placed');
@@ -144,14 +151,8 @@ module.exports = async (req, res) => {
   if (req.method === 'OPTIONS') return res.status(200).end();
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
-  const expected = process.env.ADMIN_PASSWORD;
-  if (!expected) return res.status(503).json({ error: 'admin_not_configured' });
-
   const { password } = req.body || {};
-  if (typeof password !== 'string' || !safeEqual(password, expected)) {
-    await sleep(900); // slows down password guessing
-    return res.status(401).json({ error: 'wrong_password' });
-  }
+  if (await rejectUnlessAdmin(req, res, password)) return;   // wrong password -> 401, 6 wrong in a row -> locked 15 minutes (429)
 
   const admin = getSupabaseAdmin();
   if (!admin) return res.status(503).json({ error: 'not_configured' });

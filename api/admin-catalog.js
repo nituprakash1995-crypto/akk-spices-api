@@ -6,6 +6,7 @@
 // Same protection as admin-orders.js: the ADMIN_PASSWORD environment variable. Closed (503) if it is not set.
 
 'use strict';
+const { rejectUnlessAdmin } = require('./_adminGuard');
 const crypto = require('crypto');
 const { getSupabaseAdmin } = require('./_supabase-admin');
 const P = require('./_pricing');
@@ -64,13 +65,8 @@ module.exports = async (req, res) => {
   if (req.method === 'OPTIONS') return res.status(200).end();
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
-  const expected = process.env.ADMIN_PASSWORD;
-  if (!expected) return res.status(503).json({ error: 'admin_not_configured' });
   const b = req.body || {};
-  if (typeof b.password !== 'string' || !safeEqual(b.password, expected)) {
-    await sleep(900);
-    return res.status(401).json({ error: 'wrong_password' });
-  }
+  if (await rejectUnlessAdmin(req, res, b.password)) return;   // wrong password -> 401, 6 wrong in a row -> locked 15 minutes (429)
   const admin = getSupabaseAdmin();
   if (!admin) return res.status(503).json({ error: 'not_configured' });
 
