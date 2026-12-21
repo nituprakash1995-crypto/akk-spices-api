@@ -109,7 +109,7 @@ function buildManualOrder(o) {
     payments.push({ date: payDate, amount: amt, mode: payment });
   }
   const meta = { key: 'meta', gstin, contact: txt(o.contact, 80) };
-  if (gstExtra === 0 && o.noGst === true && o.customerType !== 'hotel') meta.noGst = true;   // GST 0 on the form = normal invoice WITHOUT GST (older invoices without this flag keep their GST-inclusive look)
+  if (gstExtra === 0 && o.noGst === true) meta.noGst = true;   // GST 0 on the form = normal invoice WITHOUT GST (older invoices without this flag keep their GST-inclusive look)
   if (gstExtra > 0) meta.gstExtra = gstExtra;                                // invoice shows the rates without GST and adds this GST on top
   if (o.customerType === 'distributor') meta.customerType = 'distributor';   // B2B invoice at distributor rates (MRP less 30%); retailer / hotel are told apart as before
   items.push(meta);
