@@ -13,15 +13,15 @@
 
 // ---------- Retail (Shop / Cart / Checkout) ----------
 const RETAIL_PRODUCTS = {
-  turmeric_100g: { name: 'Turmeric Powder',   price: 50,  weight: '100g' },
-  turmeric_200g: { name: 'Turmeric Powder',   price: 95,  weight: '200g' },
-  turmeric_500g: { name: 'Turmeric Powder',   price: 230, weight: '500g' },
-  chilli_100g: { name: 'Red Chilli Powder', price: 50,  weight: '100g' },
-  chilli_200g: { name: 'Red Chilli Powder', price: 95, weight: '200g' },
-  chilli_500g: { name: 'Red Chilli Powder', price: 230, weight: '500g' },
-  dhaniya_100g: { name: 'Dhaniya Powder',    price: 40,  weight: '100g' },
-  dhaniya_200g: { name: 'Dhaniya Powder',    price: 75,  weight: '200g' },
-  dhaniya_500g: { name: 'Dhaniya Powder',    price: 180, weight: '500g' },
+  turmeric_100g: { name: 'Turmeric Powder',   price: 57,  weight: '100g' },
+  turmeric_200g: { name: 'Turmeric Powder',   price: 113,  weight: '200g' },
+  turmeric_500g: { name: 'Turmeric Powder',   price: 276, weight: '500g' },
+  chilli_100g: { name: 'Red Chilli Powder', price: 60,  weight: '100g' },
+  chilli_200g: { name: 'Red Chilli Powder', price: 117, weight: '200g' },
+  chilli_500g: { name: 'Red Chilli Powder', price: 289, weight: '500g' },
+  dhaniya_100g: { name: 'Dhaniya Powder',    price: 47,  weight: '100g' },
+  dhaniya_200g: { name: 'Dhaniya Powder',    price: 91,  weight: '200g' },
+  dhaniya_500g: { name: 'Dhaniya Powder',    price: 224, weight: '500g' },
 };
 
 const MAX_QTY_PER_LINE = 500; // sanity cap, not a real business limit
@@ -95,9 +95,9 @@ function computeRetailOrder(items, location) {
 // ---------- Distributor kits (Partner Dashboard) ----------
 // Mirrors partner/partner-config.js DISTRIBUTOR_PRICE + KITS exactly.
 const DISTRIBUTOR_PRICE = {
-  'Turmeric Powder': { '50g': 21, '100g': 35, '200g': 66.5, '500g': 161 },
-  'Red Chilli Powder': { '50g': 21, '100g': 35, '200g': 66.5, '500g': 161 },
-  'Dhaniya Powder': { '50g': 17.5, '100g': 28, '200g': 52.5, '500g': 126 },
+  'Turmeric Powder': { '50g': 21, '100g': 40, '200g': 79, '500g': 193 },
+  'Red Chilli Powder': { '50g': 22, '100g': 42, '200g': 82, '500g': 202 },
+  'Dhaniya Powder': { '50g': 17, '100g': 33, '200g': 64, '500g': 157 },
   'Ladi Pouch Pack': { '3 ladi': 210.00 },
   'Turmeric Ladi Pouch (10)': { '1 ladi': 70.00 }, 'Red Chilli Ladi Pouch (10)': { '1 ladi': 70.00 }, 'Dhaniya Ladi Pouch (10)': { '1 ladi': 70.00 }
 };
@@ -109,9 +109,9 @@ const DISTRIBUTOR_PRICE = {
 // Prices per pack come from the tier's table; everything is recalculated here so the UPI amount is trusted.
 // ---------------------------------------------------------------------------------------------
 const RETAILER_PRICE = {
-  'Turmeric Powder': { '50g': 24, '100g': 40, '200g': 76, '500g': 184 },
-  'Red Chilli Powder': { '50g': 24, '100g': 40, '200g': 76, '500g': 184 },
-  'Dhaniya Powder': { '50g': 20, '100g': 32, '200g': 60, '500g': 144 },
+  'Turmeric Powder': { '50g': 24, '100g': 46, '200g': 90, '500g': 221 },
+  'Red Chilli Powder': { '50g': 25, '100g': 48, '200g': 94, '500g': 231 },
+  'Dhaniya Powder': { '50g': 19, '100g': 38, '200g': 73, '500g': 179 },
   'Ladi Pouch Pack': { '3 ladi': 240.00 },
   'Turmeric Ladi Pouch (10)': { '1 ladi': 80.00 }, 'Red Chilli Ladi Pouch (10)': { '1 ladi': 80.00 }, 'Dhaniya Ladi Pouch (10)': { '1 ladi': 80.00 }
 };
@@ -294,9 +294,9 @@ function computeKitOrder(kitName, partnerPin) {
 // tables IN PLACE (so every function above keeps working unchanged). If the table is missing or empty, nothing changes.
 // ---------------------------------------------------------------------------------------------
 const MRP = {
-  'Turmeric Powder': { '50g': 30, '100g': 50, '200g': 95, '500g': 230 },
-  'Red Chilli Powder': { '50g': 30, '100g': 50, '200g': 95, '500g': 230 },
-  'Dhaniya Powder': { '50g': 25, '100g': 40, '200g': 75, '500g': 180 },
+  'Turmeric Powder': { '50g': 30, '100g': 57, '200g': 113, '500g': 276 },
+  'Red Chilli Powder': { '50g': 31, '100g': 60, '200g': 117, '500g': 289 },
+  'Dhaniya Powder': { '50g': 24, '100g': 47, '200g': 91, '500g': 224 },
   'Ladi Pouch Pack': { '3 ladi': 300 },
   'Turmeric Ladi Pouch (10)': { '1 ladi': 100 }, 'Red Chilli Ladi Pouch (10)': { '1 ladi': 100 }, 'Dhaniya Ladi Pouch (10)': { '1 ladi': 100 }   // 1 ladi = 10 pouches x Rs10
 };
