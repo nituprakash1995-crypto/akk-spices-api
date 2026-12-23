@@ -62,11 +62,19 @@ function applyPayments(items, payments, total, curStatus) {
 // order_ref starting "MAN-", so you can print its Tax Invoice from the admin page. All amounts are recalculated here.
 function buildManualOrder(o) {
   o = o || {};
-  const name = txt(o.name, 80);
+  const isCust = o.customerType === 'customer';   // counter / walk-in sale at MRP: name and address may be left empty
+  let name = txt(o.name, 80);
+  if (isCust && name.length < 2) name = 'Walk-in customer';
   if (name.length < 2) throw new Error('Retailer / shop name is required.');
-  const address = txt(o.address, 300), city = txt(o.city, 80), state = txt(o.state, 60);
+  let address = txt(o.address, 300), city = txt(o.city, 80), state = txt(o.state, 60);
+  let pin = txt(o.pin, 10);
+  if (isCust) {
+    if (address.length < 4) address = 'Counter sale';
+    if (city.length < 2) city = 'Samastipur';
+    if (!state) state = 'Bihar';
+    if (!pin) pin = '848101';
+  }
   if (address.length < 4 || city.length < 2 || !state) throw new Error('Address, city and state are required.');
-  const pin = txt(o.pin, 10);
   if (!/^\d{6}$/.test(pin)) throw new Error('PIN code must be 6 digits.');
   const gstin = txt(o.gstin, 20).toUpperCase();
   if (gstin && !/^[0-9A-Z]{15}$/.test(gstin)) throw new Error('GSTIN must be 15 letters/digits (or leave it empty).');
@@ -111,7 +119,7 @@ function buildManualOrder(o) {
   const meta = { key: 'meta', gstin, contact: txt(o.contact, 80) };
   if (gstExtra === 0 && o.noGst === true) meta.noGst = true;   // GST 0 on the form = normal invoice WITHOUT GST (older invoices without this flag keep their GST-inclusive look)
   if (gstExtra > 0) meta.gstExtra = gstExtra;                                // invoice shows the rates without GST and adds this GST on top
-  if (o.customerType === 'distributor') meta.customerType = 'distributor';   // B2B invoice at distributor rates (MRP less 30%); retailer / hotel are told apart as before
+  if (o.customerType === 'distributor' || o.customerType === 'customer') meta.customerType = o.customerType;   // B2B invoice at distributor rates (MRP less 30%); retailer / hotel are told apart as before
   items.push(meta);
   const ap = applyPayments(items, payments, total, 'placed');
 
