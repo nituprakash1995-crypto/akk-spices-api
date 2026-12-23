@@ -186,7 +186,7 @@ module.exports = async (req, res) => {
       if (up.error) throw up.error;
       return res.status(200).json({ ok: true, order: up.data });
     }
-    if (action === 'add_manual_payment' || action === 'remove_manual_payment') {
+    if (action === 'add_manual_payment' || action === 'remove_manual_payment' || action === 'edit_manual_payment') {
       const b = req.body || {};
       const id = String(b.id || '');
       if (!/^[0-9a-f-]{36}$/i.test(id)) return res.status(400).json({ error: 'bad_id' });
@@ -203,6 +203,18 @@ module.exports = async (req, res) => {
         const date = isDay(b.date) ? b.date : todayIST();
         if (date > todayIST()) return res.status(400).json({ error: 'Payment date cannot be in the future.' });
         pays.push({ date, amount, mode: b.mode });
+      } else if (action === 'edit_manual_payment') {
+        // correct the date / mode / amount of a payment that was already recorded (also on a fully paid invoice)
+        const k = Number(b.index);
+        if (!Number.isInteger(k) || k < 0 || k >= pays.length) return res.status(400).json({ error: 'Payment not found.' });
+        const amount = round2(Number(b.amount));
+        if (!PAY_MODES.includes(b.mode)) return res.status(400).json({ error: 'Choose how the payment was made.' });
+        if (!(amount > 0)) return res.status(400).json({ error: 'Enter the amount received.' });
+        if (!isDay(b.date)) return res.status(400).json({ error: 'Choose the payment date.' });
+        if (b.date > todayIST()) return res.status(400).json({ error: 'Payment date cannot be in the future.' });
+        const others = round2(pays.reduce((sum, p, i) => sum + (i === k ? 0 : p.amount), 0));
+        if (others + amount > total + 0.004) return res.status(400).json({ error: 'Total payments would be more than the invoice total (Rs ' + total + ').' });
+        pays[k] = { date: b.date, amount, mode: b.mode };
       } else {
         const k = Number(b.index);
         if (!Number.isInteger(k) || k < 0 || k >= pays.length) return res.status(400).json({ error: 'Payment not found.' });
